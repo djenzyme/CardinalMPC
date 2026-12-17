@@ -549,8 +549,14 @@ Initializer::Initializer(const CardinalBasePlugin* const plugin, const CardinalB
     settings::browserZoom = -1.f;
     settings::invertZoom = false;
     settings::squeezeModules = true;
+   #ifdef CARDINAL_MPC
+    // MPC build starts in the light theme (View > Dark Mode switches; the choice is saved)
+    settings::preferDarkPanels = false;
+    settings::uiTheme = "light";
+   #else
     settings::preferDarkPanels = true;
     settings::uiTheme = "dark";
+   #endif
 
     // runtime behaviour
     settings::devMode = true;
@@ -872,6 +878,236 @@ END_NAMESPACE_DISTRHO
 
 // --------------------------------------------------------------------------------------------------------------------
 
+// --------------------------------------------------------------------------------------------------------------------
+// MPC: file picking without a desktop file dialog.
+// The X11/DBus file dialogs are not available on the MPC, so "open" shows a touch-friendly menu of
+// folders and files (in pages), and "save" asks for a name (with a free numbered name filled in, so
+// just pressing Ok works without a keyboard).
+
+#if defined(CARDINAL_MPC) && !defined(HEADLESS_BEHAVIOUR)
+# include <ui/Menu.hpp>
+# include <ui/MenuItem.hpp>
+# include <ui/MenuLabel.hpp>
+# include <ui/MenuSeparator.hpp>
+# include <helpers.hpp>
+# include <dirent.h>
+# include <sys/stat.h>
+# include <algorithm>
+# include <vector>
+
+namespace mpcfiles {
+
+typedef std::function<void(char* path)> Action;
+
+static constexpr const size_t kPageSize = 14;
+
+struct Entry {
+    std::string name;
+    bool isDir;
+};
+
+static std::string lower(std::string s)
+{
+    for (char& c : s)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+static std::vector<Entry> listDir(const std::string& dir)
+{
+    std::vector<Entry> entries;
+
+    if (DIR* const d = opendir(dir.c_str()))
+    {
+        while (const dirent* const e = readdir(d))
+        {
+            if (e->d_name[0] == '.')
+                continue;
+
+            const std::string path = rack::system::join(dir, e->d_name);
+            struct stat st;
+            if (stat(path.c_str(), &st) != 0)
+                continue;
+
+            entries.push_back({e->d_name, S_ISDIR(st.st_mode)});
+        }
+        closedir(d);
+    }
+
+    // folders first, then files, each alphabetically
+    std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) {
+        if (a.isDir != b.isDir)
+            return a.isDir;
+        return lower(a.name) < lower(b.name);
+    });
+
+    return entries;
+}
+
+// the top of the SD card the launcher runs from, if run.sh told us
+static std::string cardDir()
+{
+    const char* const card = std::getenv("CARDINAL_MPC_CARD");
+    return card != nullptr ? card : "";
+}
+
+static void browseOpen(const std::string& dir, size_t page, const std::string& title, const Action& action);
+
+static void addShortcuts(rack::ui::Menu* const menu, const std::string& title, const Action& action)
+{
+    const std::string patches = rack::asset::user("patches");
+    rack::system::createDirectories(patches);
+
+    menu->addChild(rack::createMenuItem("Go to: my patches", "", [=]() {
+        browseOpen(patches, 0, title, action);
+    }));
+
+    menu->addChild(rack::createMenuItem("Go to: Cardinal folder", "", [=]() {
+        browseOpen(rack::asset::userDir, 0, title, action);
+    }));
+
+    const std::string card = cardDir();
+    if (!card.empty() && rack::system::isDirectory(card))
+    {
+        menu->addChild(rack::createMenuItem("Go to: SD card", "", [=]() {
+            browseOpen(card, 0, title, action);
+        }));
+    }
+}
+
+static void browseOpen(const std::string& dirIn, size_t page, const std::string& title, const Action& action)
+{
+    const std::string dir = (dirIn.empty() || !rack::system::isDirectory(dirIn)) ? rack::asset::user("patches") : dirIn;
+    const std::vector<Entry> entries = listDir(dir);
+    const size_t pages = std::max<size_t>(1, (entries.size() + kPageSize - 1) / kPageSize);
+    page = std::min(page, pages - 1);
+
+    rack::ui::Menu* const menu = rack::createMenu();
+    menu->addChild(rack::createMenuLabel(title));
+    menu->addChild(rack::createMenuLabel(dir));
+    menu->addChild(new rack::ui::MenuSeparator);
+
+    const std::string parent = rack::system::getDirectory(dir);
+    if (!parent.empty() && parent != dir)
+    {
+        menu->addChild(rack::createMenuItem("[ Up one folder ]", "", [=]() {
+            browseOpen(parent, 0, title, action);
+        }));
+    }
+
+    if (entries.empty())
+        menu->addChild(rack::createMenuLabel("(empty folder)"));
+
+    for (size_t i = page * kPageSize; i < entries.size() && i < (page + 1) * kPageSize; ++i)
+    {
+        const Entry entry = entries[i];
+        const std::string path = rack::system::join(dir, entry.name);
+
+        if (entry.isDir)
+        {
+            menu->addChild(rack::createMenuItem(entry.name + "/", "folder", [=]() {
+                browseOpen(path, 0, title, action);
+            }));
+        }
+        else
+        {
+            menu->addChild(rack::createMenuItem(entry.name, "", [=]() {
+                action(strdup(path.c_str()));
+            }));
+        }
+    }
+
+    if (pages > 1)
+    {
+        menu->addChild(new rack::ui::MenuSeparator);
+        if (page + 1 < pages)
+        {
+            menu->addChild(rack::createMenuItem(rack::string::f("Next page (%d of %d)", int(page + 2), int(pages)), "", [=]() {
+                browseOpen(dir, page + 1, title, action);
+            }));
+        }
+        if (page > 0)
+        {
+            menu->addChild(rack::createMenuItem("Previous page", "", [=]() {
+                browseOpen(dir, page - 1, title, action);
+            }));
+        }
+    }
+
+    menu->addChild(new rack::ui::MenuSeparator);
+    addShortcuts(menu, title, action);
+    menu->addChild(rack::createMenuItem("Cancel", "", [=]() {
+        action(nullptr);
+    }));
+}
+
+// "Patch 001", "Patch 002", ... : the first name not used in dir
+static std::string freeName(const std::string& dir, std::string base, const std::string& ext)
+{
+    if (base.empty())
+        base = "Untitled";
+    base[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(base[0])));
+
+    for (int i = 1; i < 10000; ++i)
+    {
+        const std::string name = rack::string::f("%s %03d", base.c_str(), i);
+        if (!rack::system::exists(rack::system::join(dir, name + ext)))
+            return name;
+    }
+
+    return base;
+}
+
+static void browseSave(const std::string& dirIn, const char* const defaultName, const std::string& title, const Action& action)
+{
+    const std::string dir = dirIn.empty() ? rack::asset::user("patches") : dirIn;
+    rack::system::createDirectories(dir);
+
+    const std::string def = defaultName != nullptr ? defaultName : "";
+    const std::string ext = rack::system::getExtension(def);
+    const std::string base = rack::system::getStem(def);
+    const std::string suggestion = freeName(dir, base, ext);
+
+    async_dialog_text_input((title + ", name:").c_str(), suggestion.c_str(), [=](char* const text) {
+        std::string name = text != nullptr ? text : "";
+        std::free(text);
+
+        // no folders in the name
+        std::replace(name.begin(), name.end(), '/', '-');
+        if (name.empty())
+            return;
+        if (!ext.empty() && rack::system::getExtension(name) != ext)
+            name += ext;
+
+        const std::string path = rack::system::join(dir, name);
+
+        if (rack::system::exists(path))
+        {
+            async_dialog_message(("Replace " + name + "?").c_str(), [=]() {
+                action(strdup(path.c_str()));
+            });
+            return;
+        }
+
+        action(strdup(path.c_str()));
+    });
+}
+
+static void browse(const bool saving, const char* const defaultName, const char* const startDir,
+                   const char* const title, const Action& action)
+{
+    const std::string dir = startDir != nullptr ? startDir : "";
+    const std::string stitle = title != nullptr ? title : (saving ? "Save" : "Open");
+
+    if (saving)
+        browseSave(dir, defaultName, stitle, action);
+    else
+        browseOpen(dir, 0, stitle, action);
+}
+
+}
+#endif
+
 namespace rack {
 
 bool isMini()
@@ -988,11 +1224,31 @@ void loadDialog()
         CardinalBaseUI* const ui = static_cast<CardinalBaseUI*>(pcontext->ui);
         DISTRHO_SAFE_ASSERT_RETURN(ui != nullptr,);
 
+       #ifdef CARDINAL_MPC
+        (void)ui;
+        mpcfiles::browse(false, nullptr, dir.c_str(), "Open patch", [](char* const pathC) {
+            if (pathC == nullptr)
+                return;
+            const std::string path = pathC;
+            std::free(pathC);
+            try {
+                APP->patch->load(path);
+            } catch (Exception& e) {
+                asyncDialog::create(string::f("Could not load patch: %s", e.what()).c_str());
+                return;
+            }
+            APP->patch->path = path;
+            APP->patch->pushRecentPath(path);
+            APP->history->setSaved();
+            rack::settings::save();
+        });
+       #else
         DISTRHO_NAMESPACE::FileBrowserOptions opts;
         opts.saving = ui->saving = false;
         opts.startDir = dir.c_str();
         opts.title = "Open patch";
         ui->openFileBrowser(opts);
+       #endif
     });
 #endif
 }
@@ -1159,6 +1415,18 @@ static void saveAsDialog(const bool uncompressed)
     CardinalBaseUI* const ui = static_cast<CardinalBaseUI*>(pcontext->ui);
     DISTRHO_SAFE_ASSERT_RETURN(ui != nullptr,);
 
+   #ifdef CARDINAL_MPC
+    (void)ui;
+    (void)uncompressed;
+    mpcfiles::browse(true, "patch.vcv", dir.c_str(), "Save patch", [](char* const pathC) {
+        if (pathC == nullptr)
+            return;
+        const std::string path = pathC;
+        std::free(pathC);
+        saveDialog(path);
+        APP->patch->path = path;
+    });
+   #else
     DISTRHO_NAMESPACE::FileBrowserOptions opts;
     opts.saving = ui->saving = true;
     opts.defaultName = "patch.vcv";
@@ -1166,6 +1434,7 @@ static void saveAsDialog(const bool uncompressed)
     opts.title = "Save patch";
     ui->savingUncompressed = uncompressed;
     ui->openFileBrowser(opts);
+   #endif
 }
 #endif
 
@@ -1229,6 +1498,11 @@ void async_dialog_filebrowser(const bool saving,
 
     CardinalBaseUI* const ui = static_cast<CardinalBaseUI*>(pcontext->ui);
     DISTRHO_SAFE_ASSERT_RETURN(ui != nullptr,);
+
+   #ifdef CARDINAL_MPC
+    mpcfiles::browse(saving, defaultName, startDir, title, action);
+    return;
+   #endif
 
     // only 1 dialog possible at a time
     DISTRHO_SAFE_ASSERT_RETURN(ui->filebrowserhandle == nullptr,);

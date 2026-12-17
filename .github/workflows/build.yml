@@ -1,6 +1,8 @@
 name: build
 
-on: [push, pull_request]
+# Upstream Cardinal build (all platforms). Run by hand only in this fork; the MPC build is
+# build-mpc.yml.
+on: [workflow_dispatch]
 
 env:
   CACHE_VERSION: 15

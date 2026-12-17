@@ -1,0 +1,108 @@
+diff --git a/Makefile.base.mk b/Makefile.base.mk
+index f09cea9..ebce138 100644
+--- a/Makefile.base.mk
++++ b/Makefile.base.mk
+@@ -406,6 +406,15 @@ endif
+ 
+ ifeq ($(HAIKU_OR_MACOS_OR_WASM_OR_WINDOWS),true)
+ HAVE_OPENGL = true
++else ifeq ($(MPC),true)
++# Akai MPC and similar boards: SDL2 (KMSDRM) + OpenGL ES 2 window, no X11, DBus or Cairo
++HAVE_CAIRO   = false
++HAVE_OPENGL  = true
++HAVE_DBUS    = false
++HAVE_X11     = false
++HAVE_XCURSOR = false
++HAVE_XEXT    = false
++HAVE_XRANDR  = false
+ else
+ HAVE_OPENGL  = $(shell $(PKG_CONFIG) --exists gl && echo true)
+ HAVE_DBUS    = $(shell $(PKG_CONFIG) --exists dbus-1 && echo true)
+@@ -444,6 +453,15 @@ endif
+ endif
+ endif
+ 
++ifeq ($(MPC),true)
++# MPC: fixed ALSA device and ALSA sequencer MIDI (MpcAlsaBridge), no RtAudio/SDL2/PulseAudio audio
++HAVE_ALSA       = $(shell $(PKG_CONFIG) --exists alsa && echo true)
++HAVE_PULSEAUDIO = false
++HAVE_RTAUDIO    = false
++HAVE_SDL2       = false
++JACK_FLAGS     += -DDPF_MPC_ALSA
++endif
++
+ # backwards compat, always available/enabled
+ ifneq ($(FORCE_NATIVE_AUDIO_FALLBACK),true)
+ ifeq ($(STATIC_BUILD),true)
+@@ -555,6 +573,9 @@ endif
+ else ifeq ($(WINDOWS),true)
+ OPENGL_FLAGS =
+ OPENGL_LIBS  = -lopengl32
++else ifeq ($(MPC),true)
++OPENGL_FLAGS = $(shell $(PKG_CONFIG) --cflags sdl2) -DDGL_MPC_SDL2
++OPENGL_LIBS  = $(shell $(PKG_CONFIG) --libs sdl2) -lGLESv2
+ else
+ OPENGL_FLAGS = $(shell $(PKG_CONFIG) --cflags gl x11)
+ OPENGL_LIBS  = $(shell $(PKG_CONFIG) --libs gl x11)
+@@ -628,6 +649,9 @@ endif
+ 
+ ifeq ($(HAIKU_OR_MACOS_OR_WASM_OR_WINDOWS),true)
+ HAVE_DGL = true
++else ifeq ($(MPC),true)
++HAVE_DGL = true
++DGL_FLAGS += -DDGL_MPC_SDL2
+ else
+ HAVE_DGL = $(HAVE_X11)
+ endif
+diff --git a/dgl/src/pugl.cpp b/dgl/src/pugl.cpp
+index 59f0bc7..01f95aa 100644
+--- a/dgl/src/pugl.cpp
++++ b/dgl/src/pugl.cpp
+@@ -76,6 +76,8 @@
+ #  include <vulkan/vulkan.h>
+ #  include <vulkan/vulkan_win32.h>
+ # endif
++#elif defined(DGL_MPC_SDL2)
++# include <SDL.h>
+ #elif defined(HAVE_X11)
+ # include <dlfcn.h>
+ # include <limits.h>
+@@ -193,6 +195,8 @@ START_NAMESPACE_DGL
+ # ifdef DGL_VULKAN
+ #  include "pugl-upstream/src/win_vulkan.c"
+ # endif
++#elif defined(DGL_MPC_SDL2)
++# include "pugl-extra/mpc_sdl2.c"
+ #elif defined(HAVE_X11)
+ # if defined(__GNUC__) && (__GNUC__ > 4 || (__GNUC__ == 4 && __GNUC_MINOR__ >= 6))
+ #  pragma GCC diagnostic push
+diff --git a/distrho/src/jackbridge/JackBridge.cpp b/distrho/src/jackbridge/JackBridge.cpp
+index c4c44b5..14772ec 100644
+--- a/distrho/src/jackbridge/JackBridge.cpp
++++ b/distrho/src/jackbridge/JackBridge.cpp
+@@ -90,6 +90,10 @@ typedef void* lib_t;
+ # include "SDL2Bridge.hpp"
+ #endif
+ 
++#if defined(DPF_MPC_ALSA) && DISTRHO_PLUGIN_NUM_OUTPUTS > 0
++# include "MpcAlsaBridge.hpp"
++#endif
++
+ // --------------------------------------------------------------------------------------------------------------------
+ 
+ extern "C" {
+@@ -963,6 +967,14 @@ jack_client_t* jackbridge_client_open(const char* client_name, uint32_t options,
+     delete nativeBridge;
+    #endif
+ 
++   #if defined(DPF_MPC_ALSA) && DISTRHO_PLUGIN_NUM_OUTPUTS > 0
++    nativeBridge = new MpcAlsaBridge;
++    if (nativeBridge->open(client_name))
++        return kValidClient;
++    delete nativeBridge;
++    nativeBridge = nullptr;
++   #endif
++
+    #if defined(HAVE_RTAUDIO) && defined(RTAUDIO_API_TYPE)
+     nativeBridge = new RtAudioBridge;
+     if (nativeBridge->open(client_name))

@@ -86,7 +86,25 @@ endif
 # --------------------------------------------------------------
 # Check for X11+OpenGL dependencies (unless headless build)
 
-ifneq ($(HAIKU_OR_MACOS_OR_WASM_OR_WINDOWS),true)
+ifeq ($(MPC),true)
+
+# Akai MPC: SDL2 + OpenGL ES 2 window and ALSA audio (in DPF), no X11; Carla without UI
+ifneq ($(shell $(PKG_CONFIG) --exists sdl2 && echo true),true)
+$(error SDL2 dependency not installed/available)
+endif
+ifneq ($(shell $(PKG_CONFIG) --exists alsa && echo true),true)
+$(error ALSA dependency not installed/available)
+endif
+
+CARLA_EXTRA_ARGS += HAVE_DBUS=false
+CARLA_EXTRA_ARGS += HAVE_DGL=false
+CARLA_EXTRA_ARGS += HAVE_OPENGL=false
+CARLA_EXTRA_ARGS += HAVE_X11=false
+CARLA_EXTRA_ARGS += HAVE_XCURSOR=false
+CARLA_EXTRA_ARGS += HAVE_XEXT=false
+CARLA_EXTRA_ARGS += HAVE_XRANDR=false
+
+else ifneq ($(HAIKU_OR_MACOS_OR_WASM_OR_WINDOWS),true)
 ifneq ($(HEADLESS),true)
 
 ifneq ($(HAVE_OPENGL),true)

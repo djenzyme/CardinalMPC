@@ -60,6 +60,11 @@ endif
 # Custom build flags
 
 BASE_FLAGS += -DUSING_CARDINAL_NOT_RACK
+
+# Akai MPC standalone build (SDL2 + GLES2 window, ALSA audio; see mpc/README.md)
+ifeq ($(MPC),true)
+BASE_FLAGS += -DCARDINAL_MPC
+endif
 BASE_FLAGS += -I$(abspath $(ROOT)/include)
 BASE_FLAGS += -I$(abspath $(ROOT)/include/simd-compat)
 BASE_FLAGS += -I$(RACK_DEP_PATH)/include

@@ -26,3 +26,7 @@ compile_commands.json
 /src/CardinalNative/resources/
 /utils/inno/resources.iss
 /utils/inno/version.iss
+
+# MPC build
+/mpc/build/
+/.ccache/

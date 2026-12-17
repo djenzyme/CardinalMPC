@@ -15,7 +15,7 @@
  * For a full copy of the GNU General Public License see the LICENSE file.
  */
 
-#if defined(ARCH_LIN) && !defined(HEADLESS) && !defined(HAVE_X11)
+#if defined(ARCH_LIN) && !defined(HEADLESS) && !defined(HAVE_X11) && !defined(CARDINAL_MPC)
 # define HAVE_X11
 #endif
 

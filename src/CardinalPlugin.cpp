@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include <asset.hpp>
 #include <library.hpp>
 #include <midi.hpp>
 #include <patch.hpp>
@@ -309,6 +310,10 @@ public:
             (rack::patchFromURL = getPatchFileEncodedInURL()) == nullptr)
        #endif
         {
+           #ifdef CARDINAL_MPC
+            // MPC: carry on where the last session ended (saved when Cardinal closed)
+            if (! (rack::isStandalone() && ! isDummyInstance() && mpcRestoreSession()))
+           #endif
             context->patch->loadTemplate();
             context->scene->rackScroll->reset();
         }
@@ -327,6 +332,12 @@ public:
 
         {
             const ScopedContext sc(this);
+
+           #ifdef CARDINAL_MPC
+            if (rack::isStandalone() && ! isDummyInstance())
+                mpcSaveSession();
+           #endif
+
             context->patch->clear();
 
             // do a little dance to prevent context scene deletion from saving to temp dir
@@ -348,6 +359,71 @@ public:
     {
         return context;
     }
+
+   #ifdef CARDINAL_MPC
+    // MPC: the patch on screen is kept between sessions. It is saved when Cardinal closes (also
+    // when it is closed with the STOP button) as mpc-session.vcv in the user folder, together with
+    // the name of the file it came from, and loaded again at the next start.
+    static std::string mpcSessionPath()
+    {
+        return rack::asset::user("mpc-session.vcv");
+    }
+
+    bool mpcRestoreSession()
+    {
+        const std::string session = mpcSessionPath();
+        if (! rack::system::exists(session))
+            return false;
+
+        try {
+            context->patch->load(session);
+        } catch (rack::Exception& e) {
+            d_stderr2("MPC: could not restore the last session: %s", e.what());
+            return false;
+        }
+
+        // the file the patch came from, so that Save writes there again
+        context->patch->path.clear();
+        if (FILE* const f = std::fopen((session + ".txt").c_str(), "r"))
+        {
+            char buf[4096];
+            if (std::fgets(buf, sizeof(buf), f) != nullptr)
+            {
+                std::string path = buf;
+                while (! path.empty() && (path.back() == '\n' || path.back() == '\r'))
+                    path.pop_back();
+                if (! path.empty() && rack::system::exists(path))
+                    context->patch->path = path;
+            }
+            std::fclose(f);
+        }
+
+        d_stdout("MPC: restored the last session");
+        return true;
+    }
+
+    void mpcSaveSession()
+    {
+        const std::string session = mpcSessionPath();
+        const std::string path = context->patch->path;
+
+        try {
+            rack::system::createDirectories(rack::system::getDirectory(session));
+            context->patch->save(session);
+        } catch (rack::Exception& e) {
+            d_stderr2("MPC: could not save the session: %s", e.what());
+            return;
+        }
+
+        if (FILE* const f = std::fopen((session + ".txt").c_str(), "w"))
+        {
+            std::fprintf(f, "%s\n", path.c_str());
+            std::fclose(f);
+        }
+
+        d_stdout("MPC: session saved");
+    }
+   #endif
 
    #ifdef HAVE_LIBLO
     bool startRemoteServer(const char* const port) override

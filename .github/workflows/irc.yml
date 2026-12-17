@@ -1,6 +1,7 @@
 name: irc
 
-on: [push, pull_request]
+# Upstream IRC notice; off in this fork.
+on: [workflow_dispatch]
 
 jobs:
   notification:

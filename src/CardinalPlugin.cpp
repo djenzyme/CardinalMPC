@@ -240,7 +240,11 @@ public:
         fWindowParameters[kWindowParameterInvertZoom] = rack::settings::invertZoom ? 1.f : 0.f;
         fWindowParameters[kWindowParameterSqueezeModulePositions] = rack::settings::squeezeModules ? 1.f : 0.f;
         // not saved
+       #ifdef CARDINAL_MPC
+        fWindowParameters[kWindowParameterUpdateRateLimit] = 1.0f;
+       #else
         fWindowParameters[kWindowParameterUpdateRateLimit] = 0.0f;
+       #endif
        #endif
        #if CARDINAL_VARIANT_MINI && ! DISTRHO_PLUGIN_WANT_DIRECT_ACCESS
         std::memset(fMiniReportValues, 0, sizeof(fMiniReportValues));

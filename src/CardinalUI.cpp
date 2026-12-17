@@ -26,6 +26,8 @@
 #include <string.hpp>
 #include <system.hpp>
 #include <ui/Button.hpp>
+#include <ui/Menu.hpp>
+#include <ui/MenuEntry.hpp>
 #include <ui/MenuItem.hpp>
 #include <ui/MenuSeparator.hpp>
 #include <window/Window.hpp>
@@ -305,6 +307,11 @@ class CardinalUI : public CardinalBaseUI,
     rack::math::Vec lastMousePos;
     WindowParameters windowParameters;
     int rateLimitStep = 0;
+
+   #ifdef CARDINAL_MPC
+    // one-finger scrolling of menus taller than the screen: how far the current drag moved one
+    float mpcMenuDragDistance = 0.f;
+   #endif
    #if defined(DISTRHO_OS_WASM) && ! CARDINAL_VARIANT_MINI
     int8_t counterForFirstIdlePoint = 0;
    #endif
@@ -1017,6 +1024,14 @@ protected:
        #endif
 
         const ScopedContext sc(this, mods);
+
+       #ifdef CARDINAL_MPC
+        // a drag that scrolled a menu must not also choose the entry it ends on
+        if (! ev.press && mpcMenuDragDistance > 10.f)
+            context->event->setDraggedWidget(nullptr, 0);
+        mpcMenuDragDistance = 0.f;
+       #endif
+
         return context->event->handleButton(lastMousePos, button, action, mods);
     }
 
@@ -1032,6 +1047,23 @@ protected:
         lastMousePos = mousePos;
 
         const ScopedContext sc(this, glfwMods(ev.mod));
+
+       #ifdef CARDINAL_MPC
+        // Dragging on a menu that does not fit on the screen scrolls it, like on a phone
+        if (rack::widget::Widget* const dragged = context->event->draggedWidget)
+        {
+            if (rack::ui::MenuEntry* const entry = dynamic_cast<rack::ui::MenuEntry*>(dragged))
+            {
+                rack::ui::Menu* const menu = dynamic_cast<rack::ui::Menu*>(entry->parent);
+                if (menu != nullptr && menu->parent != nullptr && menu->box.size.y > menu->parent->box.size.y)
+                {
+                    menu->box.pos.y += mouseDelta.y;
+                    mpcMenuDragDistance += std::abs(mouseDelta.y);
+                }
+            }
+        }
+       #endif
+
         return context->event->handleHover(mousePos, mouseDelta);
     }
 

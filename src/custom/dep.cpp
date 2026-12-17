@@ -16,7 +16,11 @@ namespace plugin {
 void updateStaticPluginsDarkMode();
 }
 namespace settings {
+#ifdef CARDINAL_MPC
+int rateLimit = 1;
+#else
 int rateLimit = 0;
+#endif
 extern bool preferDarkPanels;
 extern std::string uiTheme;
 }

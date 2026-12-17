@@ -18,7 +18,8 @@ SCALE=1.5           # size of everything on screen (1 = smallest); zoom the rack
 LONG_PRESS_MS=600   # hold a finger still this long for a right click (0 = off)
 EXIT_NOTE=0x51      # STOP button
 EXIT_HOLD_MS=1000
-BLOCK=256           # audio block size in frames (larger = more stable, more delay)
+BLOCK=256           # audio block size in frames: 512 gives more CPU headroom, with more delay
+RT=0                # 1 = audio at real-time priority (fewer dropouts under load; experimental)
 LOGS=0              # 1 = write launch-log.txt and user/cardinal-log.txt (troubleshooting); 0 = no
                     # logs, to spare the SD card
 # -------------------------------------------------------------------------------------------------
@@ -69,6 +70,7 @@ export DPF_SCALE_FACTOR="$SCALE"
 export CARDINAL_MPC_ROTATION="$ROTATION"
 export CARDINAL_MPC_LONG_PRESS_MS="$LONG_PRESS_MS"
 export CARDINAL_MPC_BLOCK="$BLOCK"
+export CARDINAL_MPC_RT="$RT"
 export CARDINAL_MPC_CARD="$CARD"
 [ "$LOGS" = 1 ] && export CARDINAL_MPC_TOUCH_LOG=1
 

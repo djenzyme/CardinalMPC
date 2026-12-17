@@ -63,7 +63,12 @@ struct WindowParameters {
     bool squeezeModules = true;
     bool invertZoom = false;
     // cardinal specific
+#ifdef CARDINAL_MPC
+    // MPC: redraw at half rate (about 30 frames a second) to leave CPU for the sound
+    int rateLimit = 1;
+#else
     int rateLimit = 0;
+#endif
 };
 
 struct WindowParametersCallback {

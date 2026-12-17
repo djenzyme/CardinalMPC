@@ -17,7 +17,8 @@ Install
 
 Using it
 --------
-- One finger: tap to click, drag to turn knobs, move modules and patch cables.
+- One finger: tap to click, drag to turn knobs, move modules and patch cables. On a menu that
+  is taller than the screen, drag up or down to scroll it.
 - Hold a finger still for 0.6 s: right click (module menus, cable colours, etc.).
 - Two fingers: move around the rack. Pinch: zoom.
 - A USB keyboard and mouse work too.
@@ -26,6 +27,8 @@ Using it
 - File > Open shows the folders and patch files as a list; File > Save as asks for a name with
   a numbered one filled in, so you can just press Ok.
 - View > Dark Mode switches between the light (default) and dark look.
+- The screen is redrawn about 30 times a second to leave CPU for the sound. View > Update rate
+  limit: "None" for smoother drawing, "4x" for even less CPU.
 
 Quit
 ----
@@ -46,7 +49,8 @@ Files on the card
 Settings
 --------
 At the top of `Launchers/Cardinal/run.sh` (a plain text file):
-`SCALE` (size of everything on screen), `ROTATION`, `LONG_PRESS_MS`, `BLOCK` (audio block size),
+`SCALE` (size of everything on screen; 1.25 makes menus shorter), `ROTATION`, `LONG_PRESS_MS`,
+`BLOCK` (audio block size; 512 for more CPU headroom), `RT` (real-time audio priority),
 `EXIT_NOTE`, `EXIT_HOLD_MS`, and `LOGS=1` to write log files for troubleshooting (off by default,
 to spare the SD card).
 

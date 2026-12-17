@@ -1,13 +1,19 @@
-First test build of Cardinal 26.02 for the Akai MPC Live III (MPC 3.11 Launchers enhancement).
+Test build of Cardinal 26.02 for the Akai MPC Live III (MPC 3.11 Launchers enhancement).
+
+**New in v0.3**
+- Less CPU: the screen is redrawn about 30 times a second instead of 60 (View > Update rate limit
+  changes it for the session).
+- Menus taller than the screen scroll with a one-finger drag, and no longer get stuck.
+- `run.sh` settings: `BLOCK=512` for more CPU headroom, `RT=1` for real-time audio priority
+  (experimental).
+
+**v0.2:** fixed the black screen (Cardinal's hidden helper window took the display).
 
 **Install:** copy `Launchers/Cardinal/` from the zip to the top of the MPC's SD card (exFAT), enable
 Enhancements, save your MPC project, then start CARDINAL from the Launchers page of the mode menu.
+Your patches and settings in `Launchers/Cardinal/user/` are kept; `run.sh` is replaced (logs off).
 
 **Quit:** File > Quit, hold STOP 1 s, or hold three fingers 2 s (5 s more force-quits).
 
 **Touch:** tap = click, drag = turn/move/patch, hold still 0.6 s = right click, two fingers = move
 around, pinch = zoom.
-
-This is a test build: please report what works and what doesn't. `LOGS=1` at the top of
-`Launchers/Cardinal/run.sh` writes `launch-log.txt` and `user/cardinal-log.txt` for troubleshooting.
-See README.txt in the launcher folder for details.

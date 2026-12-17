@@ -19,6 +19,7 @@ Using it
 --------
 - One finger: tap to click, drag to turn knobs, move modules and patch cables. On a menu that
   is taller than the screen, drag up or down to scroll it.
+- Menus: tap an entry with an arrow to open its submenu, then tap in the submenu.
 - Hold a finger still for 0.6 s: right click (module menus, cable colours, etc.).
 - Two fingers: move around the rack. Pinch: zoom.
 - A USB keyboard and mouse work too.

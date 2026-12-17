@@ -1,6 +1,10 @@
 Test build of Cardinal 26.02 for the Akai MPC Live III (MPC 3.11 Launchers enhancement).
 
-**New in v0.3**
+**New in v0.4**
+- Tapping a menu entry that opens a submenu keeps the submenu open, so you can tap into it.
+- No Help menu (its links need a web browser).
+
+**v0.3**
 - Less CPU: the screen is redrawn about 30 times a second instead of 60 (View > Update rate limit
   changes it for the session).
 - Menus taller than the screen scroll with a one-finger drag, and no longer get stuck.

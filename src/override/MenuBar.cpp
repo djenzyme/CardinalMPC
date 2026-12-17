@@ -951,9 +951,12 @@ struct MenuBar : widget::OpaqueWidget {
 		layout->addChild(engineButton);
 #endif
 
+#ifndef CARDINAL_MPC
+		// (the MPC has no web browser for the Help links)
 		HelpButton* helpButton = new HelpButton;
 		helpButton->text = "Help";
 		layout->addChild(helpButton);
+#endif
 
 		infoLabel = new InfoLabel;
 		infoLabel->box.size.x = 600;

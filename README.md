@@ -1,3 +1,20 @@
+# Cardinal for the Akai MPC Live III
+
+This fork runs Cardinal full screen on the **Akai MPC Live III**, started from the MPC's Launchers
+menu (MPC 3.11 or later, Enhancements on): about 1400 modules, sound on the main outs, MIDI from the
+pads and connected controllers, and touch control (tap, drag, hold for right click, two-finger
+scroll, pinch zoom).
+
+- **Download:** [latest release](https://github.com/djenzyme/CardinalMPC/releases/latest). Copy
+  `Launchers/Cardinal/` from the zip to the top of the MPC's SD card.
+- **How to use it:** [mpc/README-MPC.md](mpc/README-MPC.md)
+- **How the port works and how to build it:** [mpc/README.md](mpc/README.md)
+
+This is an unofficial port, not made or supported by Akai/inMusic or the Cardinal developers.
+The original Cardinal README follows.
+
+---
+
 # DISTRHO Cardinal
 
 *Cardinal, the Rack!*

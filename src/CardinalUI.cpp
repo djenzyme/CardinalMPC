@@ -26,7 +26,9 @@
 #include <string.hpp>
 #include <system.hpp>
 #include <ui/Button.hpp>
+#include <app/RackScrollWidget.hpp>
 #include <ui/Menu.hpp>
+#include <ui/ScrollWidget.hpp>
 #include <ui/MenuEntry.hpp>
 #include <ui/MenuItem.hpp>
 #include <ui/MenuSeparator.hpp>
@@ -311,6 +313,40 @@ class CardinalUI : public CardinalBaseUI,
    #ifdef CARDINAL_MPC
     // one-finger scrolling of menus taller than the screen: how far the current drag moved one
     float mpcMenuDragDistance = 0.f;
+
+    // Set by the MPC pugl backend on a left press made by a finger that started moving (a drag,
+    // not a tap); see mpc/dpf/dgl/src/pugl-extra/mpc_sdl2.c
+    static constexpr const uint kMpcTouchDragFlag = 0x10000;
+
+    // The list (ui::ScrollWidget, not the rack) under a point, if any: the topmost visible widget
+    // there and its ancestors. The rack has its own touch handling, so it is not searched.
+    static rack::ui::ScrollWidget* mpcFindScrollList(rack::widget::Widget* const w, const rack::math::Vec pos)
+    {
+        if (! w->visible || ! w->box.contains(pos))
+            return nullptr;
+        if (dynamic_cast<rack::app::RackScrollWidget*>(w) != nullptr)
+            return nullptr;
+
+        const rack::math::Vec childPos = pos.minus(w->box.pos);
+        for (auto it = w->children.rbegin(); it != w->children.rend(); ++it)
+        {
+            rack::widget::Widget* const child = *it;
+            if (! child->visible || ! child->box.contains(childPos))
+                continue;
+            // the topmost child at this point decides, like an event would
+            if (rack::ui::ScrollWidget* const found = mpcFindScrollList(child, childPos))
+                return found;
+            break;
+        }
+
+        if (rack::ui::ScrollWidget* const scroll = dynamic_cast<rack::ui::ScrollWidget*>(w))
+        {
+            const rack::math::Rect bound = scroll->getContainerOffsetBound();
+            if (bound.size.x > 0.f || bound.size.y > 0.f)
+                return scroll;
+        }
+        return nullptr;
+    }
    #endif
    #if defined(DISTRHO_OS_WASM) && ! CARDINAL_VARIANT_MINI
     int8_t counterForFirstIdlePoint = 0;
@@ -1030,6 +1066,17 @@ protected:
         if (! ev.press && mpcMenuDragDistance > 10.f)
             context->event->setDraggedWidget(nullptr, 0);
         mpcMenuDragDistance = 0.f;
+
+        // A finger dragged on a list (such as the module browser) scrolls it, like on a phone,
+        // instead of picking what it started on. Tapping still picks.
+        if (ev.press && button == GLFW_MOUSE_BUTTON_LEFT && (ev.flags & kMpcTouchDragFlag) != 0)
+        {
+            if (rack::ui::ScrollWidget* const scroll = mpcFindScrollList(context->scene, lastMousePos))
+            {
+                context->event->setDraggedWidget(scroll, GLFW_MOUSE_BUTTON_LEFT);
+                return true;
+            }
+        }
        #endif
 
         return context->event->handleButton(lastMousePos, button, action, mods);

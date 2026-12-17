@@ -38,6 +38,7 @@
 #include <alsa/asoundlib.h>
 #include <pthread.h>
 #include <sched.h>
+#include <time.h>
 #include <unistd.h>
 
 #if DISTRHO_PLUGIN_NUM_OUTPUTS == 0
@@ -239,11 +240,19 @@ struct MpcAlsaBridge : NativeBridge {
 
         const uint frames = bufferSize;
         const uint numSamples = frames * DISTRHO_PLUGIN_NUM_OUTPUTS_2;
+        const double blockTime = static_cast<double>(frames) / sampleRate;
+
+        // diagnostics, logged at most every 10 s when something went wrong: blocks that took
+        // longer to compute than they last (CPU overload), and ALSA underruns (sound gaps)
+        uint statBlocks = 0, statSlow = 0, statXruns = 0;
+        double statWorst = 0.0, statStart = now();
 
         while (audioRun)
         {
             if (audioActive && jackProcessCallback != nullptr)
             {
+                const double t0 = now();
+
                #if DISTRHO_PLUGIN_NUM_INPUTS > 0
                 for (uint i = 0; i < DISTRHO_PLUGIN_NUM_INPUTS; ++i)
                     std::memset(audioBuffers[i], 0, sizeof(float) * frames);
@@ -253,6 +262,13 @@ struct MpcAlsaBridge : NativeBridge {
                     const ScopedDenormalDisable sdd;
                     jackProcessCallback(frames, jackProcessArg);
                 }
+
+                const double load = (now() - t0) / blockTime;
+                ++statBlocks;
+                if (load > 1.0)
+                    ++statSlow;
+                if (load > statWorst)
+                    statWorst = load;
 
                 for (uint i = 0; i < DISTRHO_PLUGIN_NUM_OUTPUTS_2; ++i)
                 {
@@ -274,6 +290,8 @@ struct MpcAlsaBridge : NativeBridge {
             }
 
             snd_pcm_sframes_t n = snd_pcm_writei(pcm, interleaved, frames);
+            if (n == -EPIPE)
+                ++statXruns;
             if (n < 0)
             {
                 n = snd_pcm_recover(pcm, static_cast<int>(n), 1);
@@ -283,7 +301,26 @@ struct MpcAlsaBridge : NativeBridge {
                     usleep(50 * 1000);
                 }
             }
+
+            const double t = now();
+            if (t - statStart >= 10.0)
+            {
+                if (statSlow != 0 || statXruns != 0)
+                    d_stderr("MPC audio: last %.0f s: %u of %u blocks over time (CPU overload), %u underruns, "
+                             "worst block %.0f%% of its time",
+                             t - statStart, statSlow, statBlocks, statXruns, statWorst * 100.0);
+                statBlocks = statSlow = statXruns = 0;
+                statWorst = 0.0;
+                statStart = t;
+            }
         }
+    }
+
+    static double now()
+    {
+        timespec ts;
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        return static_cast<double>(ts.tv_sec) + static_cast<double>(ts.tv_nsec) * 1e-9;
     }
 
     // ----------------------------------------------------------------------------------------------------------------

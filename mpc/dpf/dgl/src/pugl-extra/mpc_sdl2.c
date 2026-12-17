@@ -37,6 +37,10 @@
 
 #define MPC_MAX_FINGERS 10
 
+// Event flag on a left-button press made by a finger that started moving (a drag), as opposed to a
+// tap. Apps may use it (Cardinal scrolls lists with it); value outside pugl's own flags.
+#define PUGL_MPC_TOUCH_DRAG 0x10000U
+
 static struct {
   // settings
   int    rotation;
@@ -685,7 +689,7 @@ mpcSendMotion(PuglView* const view, const double x, const double y)
 }
 
 static void
-mpcSendButton(PuglView* const view, const uint32_t button, const bool press)
+mpcSendButtonFlags(PuglView* const view, const uint32_t button, const bool press, const uint32_t flags)
 {
   if (button < 32) {
     if (press) {
@@ -695,7 +699,7 @@ mpcSendButton(PuglView* const view, const uint32_t button, const bool press)
     }
   }
 
-  PuglEvent event     = {{press ? PUGL_BUTTON_PRESS : PUGL_BUTTON_RELEASE, 0}};
+  PuglEvent event     = {{press ? PUGL_BUTTON_PRESS : PUGL_BUTTON_RELEASE, (PuglEventFlags)flags}};
   event.button.time   = mpcNow();
   event.button.x      = M.cursorX;
   event.button.y      = M.cursorY;
@@ -704,6 +708,12 @@ mpcSendButton(PuglView* const view, const uint32_t button, const bool press)
   event.button.state  = mpcMods();
   event.button.button = button;
   puglDispatchEvent(view, &event);
+}
+
+static void
+mpcSendButton(PuglView* const view, const uint32_t button, const bool press)
+{
+  mpcSendButtonFlags(view, button, press, 0);
 }
 
 static void
@@ -761,12 +771,12 @@ mpcReleaseTouchPress(PuglView* const view)
 }
 
 static void
-mpcFlushPendingPress(PuglView* const view)
+mpcFlushPendingPress(PuglView* const view, const bool drag = false)
 {
   if (T.pending) {
     T.pending = false;
     mpcSendMotion(view, T.downX, T.downY);
-    mpcSendButton(view, 0, true);
+    mpcSendButtonFlags(view, 0, true, drag ? PUGL_MPC_TOUCH_DRAG : 0);
     T.pressed = true;
   }
 }
@@ -858,7 +868,7 @@ mpcHandleFinger(PuglView* const view, const SDL_TouchFingerEvent* const e)
       T.moved = true; // handled once per batch of events, in mpcProcessGesture()
     } else if (i == 0 && !T.consumed) {
       if (T.pending && hypot(x - T.downX, y - T.downY) > 8.0) {
-        mpcFlushPendingPress(view);
+        mpcFlushPendingPress(view, true);
       }
       if (!T.pending) {
         mpcSendMotion(view, x, y);
@@ -1275,7 +1285,18 @@ puglUpdate(PuglWorld* const world, const double timeout)
       event.expose.y      = 0;
       event.expose.width  = (PuglSpan)M.w;
       event.expose.height = (PuglSpan)M.h;
+
+      // diagnostics: very slow frames, and long gaps without any frame
+      static double lastFrameEnd = 0.0;
+      const double  frameStart   = mpcNow();
+      if (lastFrameEnd > 0.0 && frameStart - lastFrameEnd > 2.0) {
+        fprintf(stderr, "pugl-mpc: no frame drawn for %.1f s\n", frameStart - lastFrameEnd);
+      }
       puglDispatchEvent(view, &event);
+      lastFrameEnd = mpcNow();
+      if (lastFrameEnd - frameStart > 1.0) {
+        fprintf(stderr, "pugl-mpc: one frame took %.1f s to draw\n", lastFrameEnd - frameStart);
+      }
     }
   }
 

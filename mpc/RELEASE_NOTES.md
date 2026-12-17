@@ -1,6 +1,11 @@
 Test build of Cardinal 26.02 for the Akai MPC Live III (MPC 3.11 Launchers enhancement).
 
-**New in v0.4**
+**New in v0.5**
+- One-finger scrolling in the module browser and other lists: drag to scroll, tap a module to add it.
+- More in the log (with `LOGS=1`): sound overload and underruns, slow or missing screen frames,
+  to track down freezes.
+
+**v0.4**
 - Tapping a menu entry that opens a submenu keeps the submenu open, so you can tap into it.
 - No Help menu (its links need a web browser).
 

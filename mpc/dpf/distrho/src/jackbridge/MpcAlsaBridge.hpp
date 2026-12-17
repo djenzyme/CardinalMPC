@@ -28,6 +28,8 @@
  *  CARDINAL_MPC_RT            1 = run the audio thread with real-time priority 40, below the kernel's
  *                             interrupt threads (default off; not recommended, see run.sh)
  *  CARDINAL_MPC_MIDI          0 = no MIDI input (default on)
+ *  CARDINAL_MPC_PAD_NOTES     raw = pass the MPC's pad notes as they come (default: pads in order,
+ *                             pad 1 bottom left = note 37 up to pad 16 top right = note 52)
  */
 
 #ifndef MPC_ALSA_BRIDGE_HPP_INCLUDED
@@ -62,6 +64,11 @@ struct MpcAlsaBridge : NativeBridge {
     volatile bool midiRun;
     snd_midi_event_t* midiParser;
 
+    // the MPC's own pads (its "Public" port): their notes are remapped to be in order
+    int padClient;
+    int padPort;
+    bool padRemap;
+
     MpcAlsaBridge()
         : NativeBridge(),
           pcm(nullptr),
@@ -76,7 +83,10 @@ struct MpcAlsaBridge : NativeBridge {
           midiThread(),
           midiThreadRunning(false),
           midiRun(false),
-          midiParser(nullptr) {}
+          midiParser(nullptr),
+          padClient(-1),
+          padPort(-1),
+          padRemap(true) {}
 
     static int envInt(const char* const name, const int fallback)
     {
@@ -358,10 +368,52 @@ struct MpcAlsaBridge : NativeBridge {
         return true;
     }
 
-    void connectSource(const int client, const int port, const char* const name)
+    void connectSource(const int client, const int port, const char* const name, const char* const clientName)
     {
         if (snd_seq_connect_from(seq, seqPort, client, port) == 0)
             d_stdout("MPC MIDI: listening to %d:%d %s", client, port, name);
+
+        if (std::strstr(clientName, "MPC") != nullptr && std::strstr(name, "Public") != nullptr)
+        {
+            padClient = client;
+            padPort = port;
+        }
+    }
+
+    // MPC Live III pads as they are wired (controller-mode MIDI map, mpc-sdk): note -> pad 1..16
+    static int padNumber(const uint8_t note)
+    {
+        static const uint8_t notes[16] = {
+            0x25, 0x24, 0x2A, 0x52, // row 1 (bottom): pads 1-4
+            0x28, 0x26, 0x2E, 0x2C, // row 2: pads 5-8
+            0x30, 0x2F, 0x2D, 0x2B, // row 3: pads 9-12
+            0x31, 0x37, 0x33, 0x35, // row 4 (top): pads 13-16
+        };
+        for (int i = 0; i < 16; ++i)
+            if (notes[i] == note)
+                return i + 1;
+        return 0;
+    }
+
+    // Returns false to drop the message
+    bool fixPadMessage(uint8_t* const data, const long len)
+    {
+        if (len < 2 || (data[0] & 0x0F) != 9) // pads are on channel 10
+            return true;
+
+        const uint8_t status = data[0] & 0xF0;
+        if (status == 0x90 || status == 0x80 || status == 0xA0)
+        {
+            if (const int pad = padNumber(data[1]))
+                data[1] = static_cast<uint8_t>(36 + pad);
+            return true;
+        }
+
+        // controllers 0 and 1 come with every pad hit (pad position); CC 1 would move the mod wheel
+        if (status == 0xB0 && (data[1] == 0 || data[1] == 1))
+            return false;
+
+        return true;
     }
 
     void connectAllSources()
@@ -380,7 +432,8 @@ struct MpcAlsaBridge : NativeBridge {
             while (snd_seq_query_next_port(seq, pinfo) >= 0)
             {
                 if (shouldConnect(cinfo, pinfo, seqClient))
-                    connectSource(client, snd_seq_port_info_get_port(pinfo), snd_seq_port_info_get_name(pinfo));
+                    connectSource(client, snd_seq_port_info_get_port(pinfo), snd_seq_port_info_get_name(pinfo),
+                                  snd_seq_client_info_get_name(cinfo));
             }
         }
     }
@@ -407,6 +460,9 @@ struct MpcAlsaBridge : NativeBridge {
             return false;
         }
         snd_midi_event_no_status(midiParser, 1);
+
+        if (const char* const pads = std::getenv("CARDINAL_MPC_PAD_NOTES"))
+            padRemap = std::strcmp(pads, "raw") != 0;
 
         // hear about devices plugged in later
         snd_seq_connect_from(seq, seqPort, SND_SEQ_CLIENT_SYSTEM, SND_SEQ_PORT_SYSTEM_ANNOUNCE);
@@ -455,7 +511,8 @@ struct MpcAlsaBridge : NativeBridge {
                         snd_seq_get_any_port_info(seq, ev->data.addr.client, ev->data.addr.port, pinfo) >= 0 &&
                         shouldConnect(cinfo, pinfo, seqClient))
                     {
-                        connectSource(ev->data.addr.client, ev->data.addr.port, snd_seq_port_info_get_name(pinfo));
+                        connectSource(ev->data.addr.client, ev->data.addr.port, snd_seq_port_info_get_name(pinfo),
+                                      snd_seq_client_info_get_name(cinfo));
                     }
                     continue;
                 }
@@ -467,6 +524,10 @@ struct MpcAlsaBridge : NativeBridge {
                 const long len = snd_midi_event_decode(midiParser, data, sizeof(data), ev);
                 if (len <= 0 || len > static_cast<long>(kMaxMIDIInputMessageSize))
                     continue; // sysex and other long messages are not passed on
+
+                if (padRemap && ev->source.client == padClient && ev->source.port == padPort
+                    && ! fixPadMessage(data, len))
+                    continue;
 
                 const RecursiveMutexLocker rml(midiInLock);
                 midiInBufferPending.writeByte(static_cast<uint8_t>(len));

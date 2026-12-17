@@ -21,7 +21,11 @@ rate limit inside Cardinal.
 **Not available on the MPC:** plugin hosting modules (Carla, Ildaeil), glBars, MPC audio inputs,
 the Help menu (online links).
 
-Changes since v0.6: real-time audio priority, if turned on, now stays below the system's driver
+Changes in v1.1: the MPC's pads play in order, pad 1 (bottom left) = note 37 to pad 16 (top right)
+= note 52 (the MPC sends them out of order, with the bottom right pad far higher); the controller
+0/1 messages that come with pad hits are dropped (CC 1 moved the mod wheel).
+
+Changes in v1.0 (since v0.6): real-time audio priority, if turned on, now stays below the system's driver
 threads (above them it made touch unreliable); the setting is marked as not recommended.
 
 Unofficial port; not made or supported by Akai/inMusic or the Cardinal developers. Cardinal is

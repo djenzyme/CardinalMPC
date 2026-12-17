@@ -25,7 +25,8 @@ Using it
 - Two fingers: move around the rack. Pinch: zoom.
 - A USB keyboard and mouse work too.
 - Sound comes out of the MPC's main outs 1/2. Pads and other MIDI controllers (not the MPC's
-  own buttons) reach the MIDI modules.
+  own buttons) reach the MIDI modules. The pads play notes 37 (bottom left) to 52 (top right) on
+  channel 10, in order.
 - File > Open shows the folders and patch files as a list; File > Save as asks for a name with
   a numbered one filled in, so you can just press Ok.
 - View > Dark Mode switches between the light (default) and dark look.

@@ -65,14 +65,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Cardinal-MPC-Launcher
-          path: |
-            ${{ runner.temp }}/out
-            !${{ runner.temp }}/out/debug
+          path: ${{ runner.temp }}/out
 
       - uses: actions/upload-artifact@v4
         with:
           name: Cardinal-MPC-debug-symbols
-          path: ${{ runner.temp }}/out/debug
+          path: ${{ runner.temp }}/out-debug
           retention-days: 90
 
       - name: Publish GitHub Release (new version in mpc/VERSION, or a v* tag)
@@ -95,5 +93,7 @@ jobs:
           ls -la "$zipname"
           pre=""
           case "$tag" in v0.*) pre="--prerelease";; esac
+          # (a build of the same commit on another branch may have published it meanwhile)
           gh release create "$tag" "$zipname" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" $pre \
-            --title "Cardinal for MPC Live III $tag" --notes-file mpc/RELEASE_NOTES.md
+            --title "Cardinal for MPC Live III $tag" --notes-file mpc/RELEASE_NOTES.md \
+            || gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null

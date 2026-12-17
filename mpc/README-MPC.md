@@ -52,7 +52,7 @@ Settings
 --------
 At the top of `Launchers/Cardinal/run.sh` (a plain text file):
 `SCALE` (size of everything on screen; 1.25 makes menus shorter), `ROTATION`, `LONG_PRESS_MS`,
-`BLOCK` (audio block size; 512 for more CPU headroom), `RT` (real-time audio priority),
+`BLOCK` (audio block size; 512 for more CPU headroom), `RT` (real-time audio priority; leave off),
 `EXIT_NOTE`, `EXIT_HOLD_MS`, and `LOGS=1` to write log files for troubleshooting (off by default,
 to spare the SD card).
 

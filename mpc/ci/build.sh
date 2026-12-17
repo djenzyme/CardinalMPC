@@ -55,7 +55,8 @@ cp mpc/launcher/launcher.json mpc/launcher/button.png mpc/launcher/run.sh "$L/"
 cp mpc/README-MPC.md "$L/README.txt"
 strip -o "$L/app/bin/CardinalNative" bin/CardinalNative
 # the unstripped program, to read crash backtraces (uploaded as a separate artifact)
-mkdir -p "$OUT/debug" && cp bin/CardinalNative "$OUT/debug/" && gzip -f "$OUT/debug/CardinalNative"
+DEBUG_OUT="${DEBUG_OUT:-$OUT-debug}"
+mkdir -p "$DEBUG_OUT" && cp bin/CardinalNative "$DEBUG_OUT/" && gzip -f "$DEBUG_OUT/CardinalNative"
 cp "$SRC/mpc-exit-button" "$L/app/bin/"
 cp -L "$SDL_PREFIX/lib/libSDL2-2.0.so.0" "$L/app/lib/"
 

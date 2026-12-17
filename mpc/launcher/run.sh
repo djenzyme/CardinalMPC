@@ -19,7 +19,8 @@ LONG_PRESS_MS=600   # hold a finger still this long for a right click (0 = off)
 EXIT_NOTE=0x51      # STOP button
 EXIT_HOLD_MS=1000
 BLOCK=256           # audio block size in frames: 512 gives more CPU headroom, with more delay
-RT=0                # 1 = audio at real-time priority (fewer dropouts under load; experimental)
+RT=0                # 1 = audio at real-time priority. Not recommended: in tests it made touch less
+                    # reliable and did not help; kept for experiments
 LOGS=0              # 1 = write launch-log.txt and user/cardinal-log.txt (troubleshooting); 0 = no
                     # logs, to spare the SD card
 # -------------------------------------------------------------------------------------------------

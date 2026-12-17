@@ -25,7 +25,8 @@
  *  CARDINAL_MPC_AUDIO_DEVICE  ALSA device (default "plughw:0,0": the MPC's main outs)
  *  CARDINAL_MPC_SAMPLE_RATE   default 44100 (the MPC Live III refuses 48000)
  *  CARDINAL_MPC_BLOCK         frames per block (default 256)
- *  CARDINAL_MPC_RT            1 = run the audio thread with real-time priority (default off)
+ *  CARDINAL_MPC_RT            1 = run the audio thread with real-time priority 40, below the kernel's
+ *                             interrupt threads (default off; not recommended, see run.sh)
  *  CARDINAL_MPC_MIDI          0 = no MIDI input (default on)
  */
 
@@ -233,7 +234,9 @@ struct MpcAlsaBridge : NativeBridge {
         {
             sched_param param;
             std::memset(&param, 0, sizeof(param));
-            param.sched_priority = 70;
+            // Below the kernel's interrupt threads (50 on PREEMPT_RT): above them, a busy audio thread
+            // starved the touch screen driver on the MPC Live III and touches were lost.
+            param.sched_priority = 40;
             if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &param) != 0)
                 d_stderr("MPC audio: real-time priority refused, running at normal priority");
         }

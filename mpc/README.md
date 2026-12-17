@@ -42,7 +42,7 @@ bash mpc/ci/build.sh out
 | `CARDINAL_MPC_AUDIO_DEVICE` | `plughw:0,0` | ALSA playback device |
 | `CARDINAL_MPC_SAMPLE_RATE` | 44100 | |
 | `CARDINAL_MPC_BLOCK` | 256 | Frames per audio block |
-| `CARDINAL_MPC_RT` | 0 | 1 = real-time priority for the audio thread |
+| `CARDINAL_MPC_RT` | 0 | 1 = real-time priority 40 for the audio thread (below interrupt threads; not recommended) |
 | `CARDINAL_MPC_MIDI` | 1 | 0 = no MIDI input |
 | `CARDINAL_MPC_CARD` | | Top of the SD card, for the file picker's "SD card" shortcut |
 | `DPF_SCALE_FACTOR` | (run.sh: 1.5) | UI scale |

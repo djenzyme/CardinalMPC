@@ -9,6 +9,8 @@ scroll, pinch zoom).
   `Launchers/Cardinal/` from the zip to the top of the MPC's SD card.
 - **How to use it:** [mpc/README-MPC.md](mpc/README-MPC.md)
 - **How the port works and how to build it:** [mpc/README.md](mpc/README.md)
+- **Also for the MPC:** [miRack for MPC Live III](https://github.com/djenzyme/MiRackMPC), based on
+  VCV Rack 0.6 and lighter on the CPU.
 
 This is an unofficial port, not made or supported by Akai/inMusic or the Cardinal developers.
 The original Cardinal README follows.

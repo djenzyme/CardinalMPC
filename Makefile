@@ -96,13 +96,14 @@ ifneq ($(shell $(PKG_CONFIG) --exists alsa && echo true),true)
 $(error ALSA dependency not installed/available)
 endif
 
-CARLA_EXTRA_ARGS += HAVE_DBUS=false
-CARLA_EXTRA_ARGS += HAVE_DGL=false
-CARLA_EXTRA_ARGS += HAVE_OPENGL=false
-CARLA_EXTRA_ARGS += HAVE_X11=false
-CARLA_EXTRA_ARGS += HAVE_XCURSOR=false
-CARLA_EXTRA_ARGS += HAVE_XEXT=false
-CARLA_EXTRA_ARGS += HAVE_XRANDR=false
+# (only for building Carla: CARLA_EXTRA_ARGS also goes to the Cardinal build, which needs DGL)
+CARLA_ONLY_ARGS += HAVE_DBUS=false
+CARLA_ONLY_ARGS += HAVE_DGL=false
+CARLA_ONLY_ARGS += HAVE_OPENGL=false
+CARLA_ONLY_ARGS += HAVE_X11=false
+CARLA_ONLY_ARGS += HAVE_XCURSOR=false
+CARLA_ONLY_ARGS += HAVE_XEXT=false
+CARLA_ONLY_ARGS += HAVE_XRANDR=false
 
 else ifneq ($(HAIKU_OR_MACOS_OR_WASM_OR_WINDOWS),true)
 ifneq ($(HEADLESS),true)
@@ -167,7 +168,7 @@ cardinal: carla deps dgl plugins resources
 
 carla:
 ifneq ($(STATIC_BUILD),true)
-	$(MAKE) static-plugin -C carla $(CARLA_EXTRA_ARGS) \
+	$(MAKE) static-plugin -C carla $(CARLA_EXTRA_ARGS) $(CARLA_ONLY_ARGS) \
 		CAN_GENERATE_LV2_TTL=false \
 		CUSTOM_DPF_PATH=$(CURDIR)/dpf \
 		STATIC_PLUGIN_TARGET=true \

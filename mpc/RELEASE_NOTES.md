@@ -1,6 +1,11 @@
 Test build of Cardinal 26.02 for the Akai MPC Live III (MPC 3.11 Launchers enhancement).
 
-**New in v0.5**
+**New in v0.6**
+- Crash reports: with `LOGS=1`, a crash writes the signal and a backtrace to
+  `user/cardinal-log.txt`, and `launch-log.txt` says CRASHED. The previous run's logs are kept as
+  `launch-log-previous.txt` and `user/cardinal-log-previous.txt`, so starting again does not wipe them.
+
+**v0.5**
 - One-finger scrolling in the module browser and other lists: drag to scroll, tap a module to add it.
 - More in the log (with `LOGS=1`): sound overload and underruns, slow or missing screen frames,
   to track down freezes.

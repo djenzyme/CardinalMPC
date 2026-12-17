@@ -1108,6 +1108,52 @@ static void browse(const bool saving, const char* const defaultName, const char*
 }
 #endif
 
+// --------------------------------------------------------------------------------------------------------------------
+// MPC: write a crash report to the log (stderr): the signal and a backtrace with addresses in the
+// program, which the unstripped CardinalNative from the build's debug artifact turns into names
+// (addr2line -f -e CardinalNative <offset>).
+
+#if defined(CARDINAL_MPC) && !defined(HEADLESS_BEHAVIOUR)
+# include <execinfo.h>
+# include <signal.h>
+
+static void mpcCrashHandler(const int sig)
+{
+    char msg[96];
+    const int len = std::snprintf(msg, sizeof(msg), "\nCardinal crashed: signal %d (%s), backtrace:\n",
+                                  sig, strsignal(sig));
+    if (len > 0)
+        (void)!write(STDERR_FILENO, msg, static_cast<size_t>(len));
+
+    void* frames[64];
+    const int count = backtrace(frames, 64);
+    backtrace_symbols_fd(frames, count, STDERR_FILENO);
+
+    // where the program is loaded, to turn addresses into offsets if needed
+    if (FILE* const maps = std::fopen("/proc/self/maps", "r"))
+    {
+        char line[512];
+        while (std::fgets(line, sizeof(line), maps) != nullptr)
+            if (std::strstr(line, "CardinalNative") != nullptr && std::strstr(line, "r-xp") != nullptr)
+                (void)!write(STDERR_FILENO, line, std::strlen(line));
+        std::fclose(maps);
+    }
+
+    // let the default action finish (end the process)
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
+static const struct MpcCrashHandlerInstaller {
+    MpcCrashHandlerInstaller()
+    {
+        const int sigs[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT };
+        for (const int sig : sigs)
+            signal(sig, mpcCrashHandler);
+    }
+} sMpcCrashHandlerInstaller;
+#endif
+
 namespace rack {
 
 bool isMini()

@@ -36,7 +36,7 @@ fi
 export PKG_CONFIG_PATH="$SDL_PREFIX/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 pkg-config --modversion sdl2
 
-MAKE_ARGS=(MPC=true USE_GLES2=true UI_TYPE=gles2 CIBUILD=true)
+MAKE_ARGS=(MPC=true USE_GLES2=true UI_TYPE=gles2 CIBUILD=true SKIP_STRIPPING=true)
 
 step "build features"
 make "${MAKE_ARGS[@]}" features
@@ -54,6 +54,8 @@ mkdir -p "$L/app/bin" "$L/app/lib" "$L/app/resources"
 cp mpc/launcher/launcher.json mpc/launcher/button.png mpc/launcher/run.sh "$L/"
 cp mpc/README-MPC.md "$L/README.txt"
 strip -o "$L/app/bin/CardinalNative" bin/CardinalNative
+# the unstripped program, to read crash backtraces (uploaded as a separate artifact)
+mkdir -p "$OUT/debug" && cp bin/CardinalNative "$OUT/debug/" && gzip -f "$OUT/debug/CardinalNative"
 cp "$SRC/mpc-exit-button" "$L/app/bin/"
 cp -L "$SDL_PREFIX/lib/libSDL2-2.0.so.0" "$L/app/lib/"
 

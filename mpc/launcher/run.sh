@@ -31,6 +31,9 @@ T=/tmp/cardinal
 if [ "$LOGS" = 1 ]; then
 	LOG="$D/launch-log.txt"; APPLOG="$D/user/cardinal-log.txt"
 	mkdir -p "$D/user"
+	# keep the previous run's logs (…-previous.txt), so a crash is not lost by starting again
+	[ -f "$LOG" ] && mv -f "$LOG" "$D/launch-log-previous.txt"
+	[ -f "$APPLOG" ] && mv -f "$APPLOG" "$D/user/cardinal-log-previous.txt"
 	: > "$LOG"
 else
 	LOG=/dev/null; APPLOG=/dev/null
@@ -80,5 +83,10 @@ PID=$!
 echo "Cardinal pid $PID"
 "$T/mpc-exit-button" "$PID" "$EXIT_NOTE" "$EXIT_HOLD_MS" "$LOG" /dev/input/event2 &
 wait "$PID"
-echo "Cardinal exited with status $?"
+status=$?
+case $status in
+	0) echo "Cardinal exited normally";;
+	13[2-9]|1[4-5][0-9]) echo "Cardinal CRASHED (status $status = signal $((status - 128))); see user/cardinal-log.txt";;
+	*) echo "Cardinal exited with status $status";;
+esac
 sync

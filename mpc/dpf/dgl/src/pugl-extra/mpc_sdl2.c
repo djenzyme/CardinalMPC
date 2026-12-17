@@ -5,7 +5,8 @@
 // Included by dgl/src/pugl.cpp (compiled as C++, inside the DGL namespace) when DGL_MPC_SDL2 is
 // defined. SDL.h and the GL headers are included by pugl.cpp before the namespace opens.
 //
-// One full-screen window, drawn with SDL2's KMSDRM video driver straight to the display. On top of
+// One full-screen window, drawn with SDL2's KMSDRM video driver straight to the display; every pugl
+// view uses it and its GL context, and the one shown last is the one on the display. On top of
 // plain SDL it adds (same scheme as the miRack MPC port):
 //  - Rotation. The app always sees a landscape view. With a rotation of 90, 180 or 270 it draws into
 //    an offscreen framebuffer that is copied, turned, onto the panel when a frame is finished. Touch
@@ -44,10 +45,13 @@ static struct {
   Uint32 tapMs;
   bool   touchLog;
 
-  // window and GL
+  // window and GL: one SDL window and one GL context, shared by every view (Cardinal also keeps a
+  // hidden window for loading graphics); the view that was shown last owns the display and input
+  bool          configured;
   SDL_Window*   window;
   SDL_GLContext context;
-  PuglView*     view; // the view that owns the window
+  int           users;  // realized views using the window
+  PuglView*     view;   // the view on the display, or NULL
   int           panelW, panelH; // display, as scanned out
   int           w, h;           // what the app sees
   GLuint        fbo, fboTex, fboStencil;
@@ -212,14 +216,13 @@ puglRealize(PuglView* const view)
     return st;
   }
 
-  // only one window: the whole display
-  if (view->parent || M.view != NULL) {
-    fprintf(stderr, "pugl-mpc: only one top-level window is supported\n");
+  if (view->parent) {
+    fprintf(stderr, "pugl-mpc: embedded views are not supported\n");
     return PUGL_FAILURE;
   }
 
-  PuglWorldInternals* const wimpl = view->world->impl;
-  if (!wimpl->sdlInitialized) {
+  if (!M.configured) {
+    M.configured    = true;
     M.rotation      = mpcEnvInt("CARDINAL_MPC_ROTATION", 0);
     M.touchRotation = mpcEnvInt("CARDINAL_MPC_TOUCH_ROTATION", M.rotation);
     M.longPressMs   = (Uint32)mpcEnvInt("CARDINAL_MPC_LONG_PRESS_MS", 600);
@@ -231,8 +234,12 @@ puglRealize(PuglView* const view)
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
     SDL_SetHint(SDL_HINT_VIDEO_DOUBLE_BUFFER, "1");
+  }
 
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_TIMER) != 0) {
+  // SDL counts these, so every world can init and quit them
+  PuglWorldInternals* const wimpl = view->world->impl;
+  if (!wimpl->sdlInitialized) {
+    if (SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_TIMER) != 0) {
       fprintf(stderr, "pugl-mpc: SDL_Init failed: %s\n", SDL_GetError());
       return PUGL_CREATE_CONTEXT_FAILED;
     }
@@ -240,26 +247,26 @@ puglRealize(PuglView* const view)
     mpcNow();
   }
 
-  // the backend sets GL attributes, creates the window and the context
-  if ((st = view->backend->configure(view)) || (st = view->backend->create(view))) {
-    view->backend->destroy(view);
+  // the first view creates the window and the context; the others share them
+  if ((st = view->backend->configure(view))) {
     return st;
   }
+  if (M.window == NULL) {
+    if ((st = view->backend->create(view))) {
+      view->backend->destroy(view);
+      return st;
+    }
+    SDL_StartTextInput();
+  }
 
-  M.view               = view;
+  ++M.users;
   view->impl->realized = true;
 
   view->sizeHints[PUGL_CURRENT_SIZE].width  = (PuglSpan)M.w;
   view->sizeHints[PUGL_CURRENT_SIZE].height = (PuglSpan)M.h;
 
-  SDL_StartTextInput();
-
   puglDispatchSimpleEvent(view, PUGL_REALIZE);
   mpcDispatchConfigure(view);
-
-  PuglEvent focus     = {{PUGL_FOCUS_IN, 0}};
-  focus.focus.mode    = PUGL_CROSSING_NORMAL;
-  puglDispatchEvent(view, &focus);
 
   return PUGL_SUCCESS;
 }
@@ -274,6 +281,12 @@ puglUnrealize(PuglView* const view)
 
   puglDispatchSimpleEvent(view, PUGL_UNREALIZE);
 
+  if (M.view == view) {
+    M.view = NULL;
+  }
+
+  // the window and context go with the last view that uses them
+  --M.users;
   if (view->backend) {
     view->backend->destroy(view);
   }
@@ -281,10 +294,6 @@ puglUnrealize(PuglView* const view)
   impl->realized = false;
   impl->visible  = false;
   memset(&view->lastConfigure, 0, sizeof(PuglConfigureEvent));
-
-  if (M.view == view) {
-    M.view = NULL;
-  }
 
   return PUGL_SUCCESS;
 }
@@ -297,6 +306,16 @@ puglShow(PuglView* const view, const PuglShowCommand command)
   if (!st) {
     view->impl->visible      = true;
     view->impl->needsRepaint = true;
+
+    // the view shown last is the one on the display and gets the input
+    if (M.view != view) {
+      M.view = view;
+      fprintf(stderr, "pugl-mpc: view %p on the display\n", (void*)view);
+
+      PuglEvent focus  = {{PUGL_FOCUS_IN, 0}};
+      focus.focus.mode = PUGL_CROSSING_NORMAL;
+      puglDispatchEvent(view, &focus);
+    }
   }
 
   return st;
@@ -308,8 +327,10 @@ puglShow(PuglView* const view, const PuglShowCommand command)
 PuglStatus
 puglHide(PuglView* const view)
 {
-  // the window always covers the display; hiding the only window would leave a frozen picture
   view->impl->visible = false;
+  if (M.view == view) {
+    M.view = NULL;
+  }
   return PUGL_SUCCESS;
 }
 
@@ -329,8 +350,7 @@ void
 puglFreeWorldInternals(PuglWorld* const world)
 {
   if (world->impl->sdlInitialized) {
-    SDL_StopTextInput();
-    SDL_Quit();
+    SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_TIMER);
   }
   free(world->impl);
 }
@@ -1175,7 +1195,9 @@ mpcHandleEvent(PuglView* const view, const SDL_Event* const e)
 PuglStatus
 puglUpdate(PuglWorld* const world, const double timeout)
 {
-  PuglView* const view = M.view;
+  // Input and drawing belong to the view on the display. Another world (such as Cardinal's hidden
+  // window) only gets its timers, and must not take events from SDL's queue.
+  PuglView* const view = (M.view != NULL && M.view->world == world) ? M.view : NULL;
 
   const PuglWorldState startState = world->state;
   world->state                    = PUGL_WORLD_UPDATING;
@@ -1187,50 +1209,62 @@ puglUpdate(PuglWorld* const world, const double timeout)
   // How long to wait for input: not at all if a frame is due, and no longer than the next timer
   // or touch decision.
   double wait = timeout;
-  if (view != NULL) {
-    if (view->impl->visible && view->impl->needsRepaint) {
-      wait = 0.0;
-    }
+  if (view != NULL && view->impl->visible && view->impl->needsRepaint) {
+    wait = 0.0;
+  }
 
-    const double timerDue = mpcNextTimerDue(view);
+  for (size_t i = 0; i < world->numViews; ++i) {
+    PuglView* const v = world->views[i];
+    if (v->impl == NULL || !v->impl->realized) {
+      continue;
+    }
+    const double timerDue = mpcNextTimerDue(v);
     if (timerDue >= 0.0) {
       const double left = timerDue - mpcNow();
       if (wait < 0.0 || left < wait) {
         wait = left > 0.0 ? left : 0.0;
       }
     }
+  }
 
+  if (view != NULL) {
     const double touchDue = mpcTouchDeadline();
     if (touchDue >= 0.0 && (wait < 0.0 || touchDue < wait)) {
       wait = touchDue;
     }
-  }
 
-  SDL_Event e;
-  int       got;
-  if (wait < 0.0) {
-    got = SDL_WaitEventTimeout(&e, 100);
-  } else if (wait > 0.0) {
-    int ms = (int)(wait * 1000.0 + 0.5);
-    got    = SDL_WaitEventTimeout(&e, ms > 0 ? ms : 1);
-  } else {
-    got = SDL_PollEvent(&e);
-  }
-
-  while (got) {
-    if (view != NULL) {
-      mpcHandleEvent(view, &e);
+    SDL_Event e;
+    int       got;
+    if (wait < 0.0) {
+      got = SDL_WaitEventTimeout(&e, 100);
+    } else if (wait > 0.0) {
+      const int ms = (int)(wait * 1000.0 + 0.5);
+      got          = SDL_WaitEventTimeout(&e, ms > 0 ? ms : 1);
+    } else {
+      got = SDL_PollEvent(&e);
     }
-    got = SDL_PollEvent(&e);
-  }
 
-  if (view != NULL) {
+    while (got) {
+      mpcHandleEvent(view, &e);
+      got = SDL_PollEvent(&e);
+    }
+
     mpcProcessGesture(view);
     mpcCheckTouchTimeouts(view);
-    mpcFireTimers(view);
+  } else if (wait > 0.0) {
+    SDL_Delay((Uint32)(wait > 0.1 ? 100 : wait * 1000.0 + 0.5));
+  } else if (wait < 0.0) {
+    SDL_Delay(100);
   }
 
-  if (view != NULL && view->impl->visible && view->stage == PUGL_VIEW_STAGE_CONFIGURED) {
+  for (size_t i = 0; i < world->numViews; ++i) {
+    PuglView* const v = world->views[i];
+    if (v->impl != NULL && v->impl->realized) {
+      mpcFireTimers(v);
+    }
+  }
+
+  if (view != NULL && M.view == view && view->impl->visible && view->stage == PUGL_VIEW_STAGE_CONFIGURED) {
     puglDispatchSimpleEvent(view, PUGL_UPDATE);
 
     if (view->impl->needsRepaint) {
@@ -1487,6 +1521,13 @@ puglMpcGlCreate(PuglView* const view)
 static void
 puglMpcGlDestroy(PuglView* const view)
 {
+  // still used by other views
+  if (M.users > 0) {
+    return;
+  }
+
+  SDL_StopTextInput();
+
   if (M.context != NULL) {
     SDL_GL_MakeCurrent(M.window, M.context);
     if (M.fbo != 0) {

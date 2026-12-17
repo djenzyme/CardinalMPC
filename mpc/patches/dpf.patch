@@ -55,7 +55,7 @@ index f09cea9..ebce138 100644
  HAVE_DGL = $(HAVE_X11)
  endif
 diff --git a/dgl/src/pugl.cpp b/dgl/src/pugl.cpp
-index 59f0bc7..01f95aa 100644
+index 59f0bc7..85d5e2d 100644
 --- a/dgl/src/pugl.cpp
 +++ b/dgl/src/pugl.cpp
 @@ -76,6 +76,8 @@
@@ -76,6 +76,17 @@ index 59f0bc7..01f95aa 100644
  #elif defined(HAVE_X11)
  # if defined(__GNUC__) && (__GNUC__ > 4 || (__GNUC__ == 4 && __GNUC_MINOR__ >= 6))
  #  pragma GCC diagnostic push
+@@ -409,6 +413,10 @@ PuglStatus puglSetSizeAndDefault(PuglView* const view, const uint width, const u
+         // make sure to return context back to ourselves
+         puglBackendEnter(view);
+     }
++   #elif defined(DGL_MPC_SDL2)
++    // the window is always the whole display; this makes the backend tell the app its real size
++    if (const PuglStatus status = puglSetWindowSize(view, width, height))
++        return status;
+    #elif defined(HAVE_X11)
+     // matches upstream pugl, adds flush at the end
+     if (view->impl->win)
 diff --git a/distrho/src/jackbridge/JackBridge.cpp b/distrho/src/jackbridge/JackBridge.cpp
 index c4c44b5..14772ec 100644
 --- a/distrho/src/jackbridge/JackBridge.cpp

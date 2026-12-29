@@ -18,6 +18,7 @@ SCALE=1.5           # size of everything on screen (1 = smallest); zoom the rack
 LONG_PRESS_MS=600   # hold a finger still this long for a right click (0 = off)
 EXIT_NOTE=0x51      # STOP button
 EXIT_HOLD_MS=1000
+FAST_CORES=1        # 1 = run only on the MPC Live III's four fast cores (4-7); 0 = on all eight
 BLOCK=256           # audio block size in frames: 512 gives more CPU headroom, with more delay
 RT=0                # 1 = audio at real-time priority. Not recommended: in tests it made touch less
                     # reliable and did not help; kept for experiments
@@ -79,7 +80,13 @@ export CARDINAL_MPC_CARD="$CARD"
 [ "$LOGS" = 1 ] && export CARDINAL_MPC_TOUCH_LOG=1
 
 cd "$RECORDINGS"
-"$T/CardinalNative" > "$APPLOG" 2>&1 &
+PIN=
+if [ "$FAST_CORES" = 1 ] && [ "$(cat /sys/devices/system/cpu/cpu4/cpu_capacity 2>/dev/null)" = 1024 ] \
+	&& taskset -c 4-7 true 2>/dev/null; then
+	PIN="taskset -c 4-7"
+fi
+echo "cores: ${PIN:-all}"
+$PIN "$T/CardinalNative" > "$APPLOG" 2>&1 &
 PID=$!
 echo "Cardinal pid $PID"
 "$T/mpc-exit-button" "$PID" "$EXIT_NOTE" "$EXIT_HOLD_MS" "$LOG" /dev/input/event2 &

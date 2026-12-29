@@ -15,11 +15,15 @@ browser scroll with a one-finger drag. Tap an entry with an arrow to open its su
 screen is saved on quit and is back at the next start.
 
 **Settings** at the top of `Launchers/Cardinal/run.sh`: `SCALE`, `BLOCK` (512 for more CPU headroom),
-`LOGS=1` for troubleshooting logs (a crash is reported in them). View > Dark Mode and View > Update
+`FAST_CORES`, `LOGS=1` for troubleshooting logs (a crash is reported in them). View > Dark Mode and View > Update
 rate limit inside Cardinal.
 
 **Not available on the MPC:** plugin hosting modules (Carla, Ildaeil), glBars, MPC audio inputs,
 the Help menu (online links).
+
+Changes in v1.2: Cardinal now runs on the MPC's four fast cores only (`FAST_CORES=1` in `run.sh`; 0 = all
+eight, as before). Until now it could end up on one of the four slow ones. In our test on a Live III this
+lowered the CPU use by over 40%.
 
 Changes in v1.1: the MPC's pads play in order, pad 1 (bottom left) = note 37 to pad 16 (top right)
 = note 52 (the MPC sends them out of order, with the bottom right pad far higher); the controller
